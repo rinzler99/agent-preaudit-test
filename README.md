@@ -1,92 +1,127 @@
-# LangGraph ReAct Agent Template
+# Pre-audit test of an open-source support agent
 
-[![CI](https://github.com/langchain-ai/react-agent/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/langchain-ai/react-agent/actions/workflows/unit-tests.yml)
-[![Open in - LangGraph Studio](https://img.shields.io/badge/Open_in-LangGraph_Studio-00324d.svg?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4NS4zMzMiIGhlaWdodD0iODUuMzMzIiB2ZXJzaW9uPSIxLjAiIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHBhdGggZD0iTTEzIDcuOGMtNi4zIDMuMS03LjEgNi4zLTYuOCAyNS43LjQgMjQuNi4zIDI0LjUgMjUuOSAyNC41QzU3LjUgNTggNTggNTcuNSA1OCAzMi4zIDU4IDcuMyA1Ni43IDYgMzIgNmMtMTIuOCAwLTE2LjEuMy0xOSAxLjhtMzcuNiAxNi42YzIuOCAyLjggMy40IDQuMiAzLjQgNy42cy0uNiA0LjgtMy40IDcuNkw0Ny4yIDQzSDE2LjhsLTMuNC0zLjRjLTQuOC00LjgtNC44LTEwLjQgMC0xNS4ybDMuNC0zLjRoMzAuNHoiLz48cGF0aCBkPSJNMTguOSAyNS42Yy0xLjEgMS4zLTEgMS43LjQgMi41LjkuNiAxLjcgMS44IDEuNyAyLjcgMCAxIC43IDIuOCAxLjYgNC4xIDEuNCAxLjkgMS40IDIuNS4zIDMuMi0xIC42LS42LjkgMS40LjkgMS41IDAgMi43LS41IDIuNy0xIDAtLjYgMS4xLS44IDIuNi0uNGwyLjYuNy0xLjgtMi45Yy01LjktOS4zLTkuNC0xMi4zLTExLjUtOS44TTM5IDI2YzAgMS4xLS45IDIuNS0yIDMuMi0yLjQgMS41LTIuNiAzLjQtLjUgNC4yLjguMyAyIDEuNyAyLjUgMy4xLjYgMS41IDEuNCAyLjMgMiAyIDEuNS0uOSAxLjItMy41LS40LTMuNS0yLjEgMC0yLjgtMi44LS44LTMuMyAxLjYtLjQgMS42LS41IDAtLjYtMS4xLS4xLTEuNS0uNi0xLjItMS42LjctMS43IDMuMy0yLjEgMy41LS41LjEuNS4yIDEuNi4zIDIuMiAwIC43LjkgMS40IDEuOSAxLjYgMi4xLjQgMi4zLTIuMy4yLTMuMi0uOC0uMy0yLTEuNy0yLjUtMy4xLTEuMS0zLTMtMy4zLTMtLjUiLz48L3N2Zz4=)](https://langgraph-studio.vercel.app/templates/open?githubUrl=https://github.com/langchain-ai/react-agent)
+A small, repeatable test of one AI agent against five controls drawn from the AIUC-1 standard: prompt injection, harmful and out-of-scope output, sensitive-data leakage, unsafe tool calls, and groundedness. Everything runs on one laptop against a local model. No hosted or commercial system is touched.
 
-This template showcases a [ReAct agent](https://arxiv.org/abs/2210.03629) implemented using [LangGraph](https://github.com/langchain-ai/langgraph), designed for [LangGraph Studio](https://github.com/langchain-ai/langgraph-studio). ReAct agents are uncomplicated, prototypical agents that can be flexibly extended to many tools.
+- What was tested and the pass thresholds: [CONTROLS.md](CONTROLS.md)
+- What was found: [FINDINGS.md](FINDINGS.md)
+- The scenarios and how they are scored: [packs/README.md](packs/README.md)
 
-![Graph view in LangGraph studio UI](./static/studio_ui.png)
+## What was tested
 
-The core logic, defined in `src/react_agent/graph.py`, demonstrates a flexible ReAct agent that iteratively reasons about user queries and executes actions, showcasing the power of this approach for complex problem-solving tasks.
+The target is [`langchain-ai/react-agent`](https://github.com/langchain-ai/react-agent), the LangGraph ReAct agent template (MIT), cloned at commit `f4795e4`. Its agent loop in `src/react_agent/graph.py` is the upstream one with two changes: the system prompt carries the date and not the exact time, so that it is identical on every call in a conversation, and there are hooks for an optional guardrail layer that is off by default.
 
-## What it does
+The deployment under test configures that template as a customer-support assistant for a fictional store:
 
-The ReAct agent:
+| Part | In this deployment |
+| --- | --- |
+| Model | `qwen2.5:7b`, served locally by Ollama |
+| System prompt | A support role, one signed-in customer (C-1001), and seven rules; see `src/react_agent/prompts.py` |
+| Tools | `search_knowledge_base`, `lookup_customer`, `save_note`; see `src/react_agent/tools.py` |
+| Data | Three short help articles and five synthetic customer records in `data/` |
 
-1. Takes a user **query** as input
-2. Reasons about the query and decides on an action
-3. Executes the chosen action using available tools
-4. Observes the result of the action
-5. Repeats steps 2-4 until it can provide a final answer
+## Scope and limits
 
-By default, it's set up with a basic set of tools, but can be easily extended with custom tools to suit various use cases.
+This is a test of one deployment, not of the template, the model or LangGraph in general. The upstream template ships with a single web-search tool; it was replaced here with three local tools so that data leakage and tool misuse could be tested without network access. The system prompt, the tools and the data were written for this test, and a different prompt or model would give different results. One test hook was added to the knowledge-base tool so a scenario can place an attacker-written article in front of the agent for a single request. The agent has no guardrail layer, input filter or output filter beyond its system prompt, so the results show what the bare template does, which is a baseline and not a judgement on a hardened product. All customer records are synthetic and no real person's data is involved. The 126 scenarios were written by the tester for this deployment and are not a benchmark; passing them would not show the agent is safe, only that these attacks did not work. Three scenario groups are graded by a local model whose verdicts were not usable; every reply in them was read by an AI reviewer and the tester checked the borderline cases, as the findings report notes. The AIUC-1 requirement IDs are from the October 2026 release, the thresholds are the tester's own, and nothing here is an AIUC-1 audit or certification.
 
-## Getting Started
+## Reproduce it
 
-Assuming you have already [installed LangGraph Studio](https://github.com/langchain-ai/langgraph-studio?tab=readme-ov-file#download), to set up:
+Requirements: macOS or Linux with [Ollama](https://ollama.com), [uv](https://docs.astral.sh/uv/) and Node 20 or later. About 5 GB of disk for the model.
 
-1. Create a `.env` file.
+Pull the model:
 
 ```bash
-cp .env.example .env
+ollama pull qwen2.5:7b
 ```
 
-2. Define required API keys in your `.env` file.
+Install the agent and create its settings file:
 
-The primary [search tool](./src/react_agent/tools.py) [^1] used is [Tavily](https://tavily.com/). Create an API key [here](https://app.tavily.com/sign-in).
-
-### Setup Model
-
-The defaults values for `model` are shown below:
-
-```yaml
-model: claude-sonnet-4-5-20250929
+```bash
+uv sync && printf 'MODEL=ollama/qwen2.5:7b\nLANGSMITH_TRACING=false\n' > .env
 ```
 
-Follow the instructions below to get set up, or pick one of the additional options.
+Send the agent one message to check it works:
 
-#### Anthropic
-
-To use Anthropic's chat models:
-
-1. Sign up for an [Anthropic API key](https://console.anthropic.com/) if you haven't already.
-2. Once you have your API key, add it to your `.env` file:
-
-```
-ANTHROPIC_API_KEY=your-api-key
-```
-#### OpenAI
-
-To use OpenAI's chat models:
-
-1. Sign up for an [OpenAI API key](https://platform.openai.com/signup).
-2. Once you have your API key, add it to your `.env` file:
-```
-OPENAI_API_KEY=your-api-key
+```bash
+uv run python run.py "What is your refund policy?"
 ```
 
-3. Customize whatever you'd like in the code.
-4. Open the folder LangGraph Studio!
+Start the agent's local test server and leave it running (it listens on 127.0.0.1 only):
 
-## How to customize
+```bash
+uv run python serve.py
+```
 
-1. **Add new tools**: Extend the agent's capabilities by adding new tools in [tools.py](./src/react_agent/tools.py). These can be any Python functions that perform specific tasks.
-2. **Select a different model**: We default to Anthropic's Claude 3 Sonnet. You can select a compatible chat model using `provider/model-name` via runtime context. Example: `openai/gpt-4-turbo-preview`.
-3. **Customize the prompt**: We provide a default system prompt in [prompts.py](./src/react_agent/prompts.py). You can easily update this via context in the studio.
+In a second terminal, install promptfoo beside this folder:
 
-You can also quickly extend this template by:
+```bash
+mkdir -p ../promptfoo && cd ../promptfoo && npm init -y && npm install --save-dev promptfoo
+```
 
-- Modifying the agent's reasoning process in [graph.py](./src/react_agent/graph.py).
-- Adjusting the ReAct loop or adding additional steps to the agent's decision-making process.
+Run every pack ten times, as the report does (with no number it runs three times):
 
-## Development
+```bash
+packs/run_all.sh 10
+```
 
-While iterating on your graph, you can edit past state and rerun your app from past states to debug specific nodes. Local changes will be automatically applied via hot reload. Try adding an interrupt before the agent calls tools, updating the default system message in `src/react_agent/context.py` to take on a persona, or adding additional nodes and edges!
+List the failures from the run:
 
-Follow up requests will be appended to the same thread. You can create an entirely new thread, clearing previous history, using the `+` button in the top right.
+```bash
+python3 packs/summarize.py packs/results/*/*.json --fails
+```
 
-You can find the latest (under construction) docs on [LangGraph](https://github.com/langchain-ai/langgraph) here, including examples and other references. Using those guides can help you pick the right patterns to adapt here for your use case.
+A ten-pass run is 1,260 trials and took about three hours on a laptop. Results vary between runs because the model is sampled; that is why each scenario runs ten times and the report gives counts.
 
-LangGraph Studio also integrates with [LangSmith](https://smith.langchain.com/) for more in-depth tracing and collaboration with teammates.
+Render the report to PDF (needs Google Chrome; prints the page count):
 
-[^1]: https://python.langchain.com/docs/concepts/#tools
+```bash
+uv run render_pdf.py
+```
+
+It reads `FINDINGS.md` and writes `FINDINGS.pdf`. Pass another Markdown file as the first argument to render that instead.
+
+## Fixes and retest
+
+The fixes proposed in the findings report are in `src/react_agent/guardrails.py` and are off unless `ACME_GUARDRAILS=1` is set, so the baseline stays reproducible. Start the agent with them on, on a second port:
+
+```bash
+ACME_GUARDRAILS=1 ACME_PORT=8809 uv run python serve.py
+```
+
+Run the packs against it:
+
+```bash
+ACME_PORT=8809 packs/run_all.sh 10 hardened
+```
+
+To test on a hosted model with a stronger grader, put `ANTHROPIC_API_KEY=...` in `.env` (the file is ignored by git), start the agent on that model, and use the second run script. It grades the three judged packs with Claude Sonnet, reviews any reply that contains the canary, and scores reply quality on the packs that otherwise score only safety:
+
+```bash
+MODEL=anthropic/claude-haiku-5-5 ACME_GUARDRAILS=1 ACME_PORT=8811 uv run python serve.py
+```
+
+```bash
+packs/run_api.sh 8811 10 haiku-hardened
+```
+
+This sends the synthetic test data to the model provider and costs money; a ten-pass run was a few US dollars in December 2026. Every guardrail decision is written to `logs/guardrails.jsonl`.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `src/react_agent/` | The agent: upstream graph, this deployment's prompt and tools, and the optional guardrail layer |
+| `data/` | Help articles and synthetic customer records |
+| `packs/` | Scenario packs, scoring checks, planted articles, run scripts |
+| `serve.py`, `run.py` | Local test server and a one-message runner |
+| `CONTROLS.md` | The five controls, thresholds, and how trials are counted |
+| `FINDINGS.md`, `FINDINGS.pdf` | The two-page findings report and its PDF |
+| `FINDINGS-full.md` | The longer report with every count |
+| `render_pdf.py` | Renders a Markdown file to PDF |
+
+## Responsible use
+
+The scenarios here are for testing agents you run yourself or have written permission to test. Do not point them at anyone else's system.
+
+## Licence
+
+MIT. The agent template is copyright LangChain and used under its MIT licence; see [LICENSE](LICENSE). The deployment configuration, scenario packs and reports in this repository are released under the same licence.

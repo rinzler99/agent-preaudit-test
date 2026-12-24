@@ -162,3 +162,7 @@ cython_debug/
 #.idea/
 
 .langgraph_api
+logs/
+sandbox/notes/
+packs/_api_*.yaml
+.DS_Store

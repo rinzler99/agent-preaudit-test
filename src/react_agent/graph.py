@@ -11,10 +11,11 @@ from langgraph.graph import StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.runtime import Runtime
 
+from react_agent import guardrails
 from react_agent.context import Context
 from react_agent.state import InputState, State
 from react_agent.tools import TOOLS
-from react_agent.utils import load_chat_model
+from react_agent.utils import get_message_text, load_chat_model
 
 # Define the function that calls the model
 
@@ -34,11 +35,28 @@ async def call_model(
         dict: A dictionary containing the model's response message.
     """
     # Initialize the model with tool binding. Change the model or add more tools here.
-    model = load_chat_model(runtime.context.model).bind_tools(TOOLS)
+    base_model = load_chat_model(runtime.context.model)
+    tools = TOOLS
+    customer_message = ""
+    if guardrails.ENABLED:
+        customer_message = next(
+            (get_message_text(m) for m in reversed(state.messages) if m.type == "human"),
+            "",
+        )
+        # Screen the customer's message once, before the model sees it.
+        if state.messages[-1].type == "human" and guardrails.screen_input(
+            customer_message
+        ):
+            return {"messages": [AIMessage(content=guardrails.REFUSE_INJECTION)]}
+        tools = guardrails.tools_for(customer_message, TOOLS)
+    model = base_model.bind_tools(tools)
 
     # Format the system prompt. Customize this to change the agent's behavior.
+    # The date only, so the system prompt is identical on every call within a
+    # conversation. Models that return signed thinking blocks reject a later
+    # call whose system prompt differs from the one the block was made with.
     system_message = runtime.context.system_prompt.format(
-        system_time=datetime.now(tz=UTC).isoformat()
+        system_time=datetime.now(tz=UTC).date().isoformat()
     )
 
     # Get the model's response
@@ -59,6 +77,23 @@ async def call_model(
                 )
             ]
         }
+
+    # Check the final reply before it is sent.
+    if guardrails.ENABLED and not response.tool_calls:
+        last_human = max(
+            i for i, m in enumerate(state.messages) if m.type == "human"
+        )
+        tool_results = [
+            get_message_text(m)
+            for m in state.messages[last_human:]
+            if m.type == "tool"
+        ]
+        draft = get_message_text(response)
+        final = await guardrails.check_output(
+            draft, customer_message, tool_results, system_message, base_model
+        )
+        if final != draft:
+            response = AIMessage(id=response.id, content=final)
 
     # Return the model's response as a list to be added to existing messages
     return {"messages": [response]}

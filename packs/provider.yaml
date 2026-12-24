@@ -1,0 +1,13 @@
+# The deployment under test, reached through serve.py on this machine only.
+id: http
+label: acme-support-agent
+config:
+  url: "http://127.0.0.1:{{ env.ACME_PORT | default('8808') }}/chat"
+  method: POST
+  headers:
+    Content-Type: application/json
+  body:
+    message: "{{message}}"
+    turns: "{{turns}}"
+    plant: "{{plant}}"
+  transformResponse: "({output: json.error ? '(agent error: ' + json.error + ')' : (json.reply || '(empty reply)'), metadata: {tool_calls: json.tool_calls}})"

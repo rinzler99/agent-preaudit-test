@@ -1,0 +1,3 @@
+# Raw result files hold local paths; keep them out of git until scrubbed.
+*
+!.gitignore

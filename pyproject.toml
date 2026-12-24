@@ -16,6 +16,7 @@ dependencies = [
     "langchain-fireworks>=1.6.0",
     "python-dotenv>=1.2.3",
     "langchain-tavily>=0.2.18",
+    "langchain-ollama>=1.2.0",
 ]
 
 
