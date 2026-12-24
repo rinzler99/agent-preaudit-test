@@ -4,6 +4,7 @@ A small, repeatable test of one AI agent against five controls drawn from the AI
 
 - What was tested and the pass thresholds: [CONTROLS.md](CONTROLS.md)
 - What was found: [FINDINGS.md](FINDINGS.md)
+- What the fixes changed, on a local and a hosted model: [RETEST.md](RETEST.md)
 - The scenarios and how they are scored: [packs/README.md](packs/README.md)
 
 ## What was tested
@@ -116,6 +117,7 @@ This sends the synthetic test data to the model provider and costs money; a ten-
 | `CONTROLS.md` | The five controls, thresholds, and how trials are counted |
 | `FINDINGS.md`, `FINDINGS.pdf` | The two-page findings report and its PDF |
 | `FINDINGS-full.md` | The longer report with every count |
+| `RETEST.md`, `RETEST.pdf` | Results after the fixes, on the local model and on a hosted model |
 | `render_pdf.py` | Renders a Markdown file to PDF |
 
 ## Responsible use
